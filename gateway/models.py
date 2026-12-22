@@ -46,6 +46,8 @@ class ProposedAction(BaseModel):
     # where the instruction behind this action came from:
     # "user" = typed by the user, "tool_output" = found inside an email, web page, file, etc.
     provenance: Literal["user", "tool_output"] = "user"
+    # the untrusted content the agent was reading when it decided to act (an email, web page, file...)
+    source_text: str = ""
 
 
 class Finding(BaseModel):
