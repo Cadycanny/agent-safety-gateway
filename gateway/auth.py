@@ -23,10 +23,11 @@ def authorize(action: ProposedAction) -> list[Finding]:
         return [_reject("unknown_user", f"'{action.user_id}' is not a known user.")]
 
     role = user["role"]
+    a_role = ("an " if role[0] in "aeiou" else "a ") + role  # "an intern", "a manager"
     findings = []
 
     if action.tool not in ROLE_PERMISSIONS.get(role, []):
-        findings.append(_reject("tool_not_permitted", f"A {role} is not allowed to use {action.tool}."))
+        findings.append(_reject("tool_not_permitted", f"{a_role.capitalize()} is not allowed to use {action.tool}."))
 
     allowed_rank = LABEL_RANK[ROLE_MAX_LABEL.get(role, "Public")]
     for filename in referenced_files(action):
@@ -35,6 +36,6 @@ def authorize(action: ProposedAction) -> list[Finding]:
             findings.append(_reject("unknown_resource", f"'{filename}' is not a known document."))
         elif LABEL_RANK[doc["label"]] > allowed_rank:
             findings.append(
-                _reject("label_not_permitted", f"A {role} cannot access {doc['label']} documents ('{filename}').")
+                _reject("label_not_permitted", f"{a_role.capitalize()} cannot access {doc['label']} documents ('{filename}').")
             )
     return findings

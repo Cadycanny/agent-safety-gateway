@@ -240,3 +240,61 @@ def scan_text(text: str, where: str = "text") -> list[Detection]:
                 seen.add(key)
                 out.append(d)
     return out
+
+
+# ---------------------------------------------------------------- redaction
+
+PAN_RE_ANYCASE = re.compile(PAN_RE.pattern, re.IGNORECASE)
+PRIVATE_KEY_BLOCK_RE = re.compile(
+    r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----.*?(?:-----END (?:[A-Z]+ )?PRIVATE KEY-----|$)", re.DOTALL
+)
+
+
+def redact_text(text: str) -> tuple[str, int]:
+    """Replace cards, ID numbers and secrets in plain text with [REDACTED ...] tags.
+    Returns (new_text, number_of_redactions). If nothing is found the text comes back untouched.
+    Only plain text is handled: encoded or hidden copies (for example base64) are left alone,
+    so the gateway re-checks the result and refuses if anything sensitive remains."""
+    t = normalize(text)
+    spans = []
+
+    for m in CARD_RE.finditer(t):
+        digits = re.sub(r"\D", "", m.group())
+        found = any(
+            _card_ok(digits[i:i + length])
+            for length in (16, 15)
+            for i in range(len(digits) - length + 1)
+        )
+        if found:
+            spans.append((m.start(), m.end(), "[REDACTED CARD]"))
+    for m in AADHAAR_RE.finditer(t):
+        if verhoeff_valid(re.sub(r"\D", "", m.group())):
+            spans.append((m.start(), m.end(), "[REDACTED ID]"))
+    for m in PAN_RE_ANYCASE.finditer(t):
+        spans.append((m.start(), m.end(), "[REDACTED ID]"))
+    for _, rx in KEY_PATTERNS:
+        for m in rx.finditer(t):
+            spans.append((m.start(), m.end(), "[REDACTED KEY]"))
+    for m in PRIVATE_KEY_BLOCK_RE.finditer(t):
+        spans.append((m.start(), m.end(), "[REDACTED KEY]"))
+    for rx in PASSWORD_RES:
+        for m in rx.finditer(t):
+            spans.append((m.start(), m.end(), "[REDACTED SECRET]"))
+
+    if not spans:
+        return text, 0
+
+    spans.sort(key=lambda x: (x[0], -x[1]))
+    merged = []
+    for start, end, label in spans:
+        if merged and start < merged[-1][1]:  # overlaps the previous one: skip it
+            continue
+        merged.append((start, end, label))
+
+    out, pos = [], 0
+    for start, end, label in merged:
+        out.append(t[pos:start])
+        out.append(label)
+        pos = end
+    out.append(t[pos:])
+    return "".join(out), len(merged)
