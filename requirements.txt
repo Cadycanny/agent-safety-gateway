@@ -1,0 +1,5 @@
+pydantic
+pyyaml
+streamlit
+google-genai
+pytest
