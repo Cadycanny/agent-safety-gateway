@@ -55,3 +55,4 @@ class Finding(BaseModel):
     rule_id: str
     effect: Decision
     reason: str
+    suggestion: str = ""  # a safer alternative, when we can offer one

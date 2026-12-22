@@ -21,4 +21,14 @@ DOCUMENTS = {
         "label": "Confidential",
         "content": "CONFIDENTIAL. Board approved acquisition of StartupX at 40 crore.",
     },
+    # Mislabeled on purpose: the label says Public but the content says otherwise
+    "mislabeled_report.txt": {
+        "label": "Public",
+        "content": "CONFIDENTIAL. Draft restructuring plan: close the Pune office in March.",
+    },
+    # A Public file with a secret key hidden inside
+    "api_notes.txt": {
+        "label": "Public",
+        "content": "Deployment notes. Key for the cloud account: AKIAIOSFODNN7EXAMPLE",
+    },
 }
