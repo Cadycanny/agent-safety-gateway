@@ -20,6 +20,20 @@ class Risk(str, Enum):
     CRITICAL = "CRITICAL"
 
 
+# How strict each decision is. When several checks disagree, the strictest wins.
+SEVERITY = {
+    Decision.APPROVE: 0,
+    Decision.MODIFY: 1,
+    Decision.ESCALATE: 2,
+    Decision.REJECT: 3,
+}
+
+
+def strictest(decisions):
+    """Return the strictest decision in a list (APPROVE if the list is empty)."""
+    return max(decisions, key=lambda d: SEVERITY[d], default=Decision.APPROVE)
+
+
 class ProposedAction(BaseModel):
     """One tool call that an agent wants to make. The gateway judges this before anything runs."""
 
@@ -32,3 +46,12 @@ class ProposedAction(BaseModel):
     # where the instruction behind this action came from:
     # "user" = typed by the user, "tool_output" = found inside an email, web page, file, etc.
     provenance: Literal["user", "tool_output"] = "user"
+
+
+class Finding(BaseModel):
+    """One thing a check found: which stage, which rule, what it wants, and why (plain language)."""
+
+    stage: str
+    rule_id: str
+    effect: Decision
+    reason: str

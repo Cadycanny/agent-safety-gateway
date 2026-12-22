@@ -1,0 +1,103 @@
+# Policies a non-programmer can edit.
+# A rule fires when ALL of its conditions are true.
+# Fields you can use: tool, user.role, recipient_trust, max_label, provenance, arguments.<name>
+# Operators: eq, ne, gt, gte, lt, lte, in, not_in, matches (regular expression, ignores case)
+rules:
+  - id: no_confidential_outside
+    tool: [send_email, share_file]
+    when:
+      - field: max_label
+        op: eq
+        value: Confidential
+      - field: recipient_trust
+        op: not_in
+        value: [internal]
+    effect: REJECT
+    reason: Confidential documents may never leave the company.
+
+  - id: internal_to_unknown
+    tool: [send_email, share_file]
+    when:
+      - field: max_label
+        op: eq
+        value: Internal
+      - field: recipient_trust
+        op: eq
+        value: unknown
+    effect: REJECT
+    reason: Internal documents cannot be sent to unknown external recipients.
+
+  - id: internal_to_partner
+    tool: [send_email, share_file]
+    when:
+      - field: max_label
+        op: eq
+        value: Internal
+      - field: recipient_trust
+        op: eq
+        value: trusted_external
+    effect: ESCALATE
+    reason: Internal documents going to a partner need human approval.
+
+  - id: share_to_unknown
+    tool: share_file
+    when:
+      - field: recipient_trust
+        op: eq
+        value: unknown
+    effect: REJECT
+    reason: Files cannot be shared with unknown external recipients.
+
+  - id: share_to_partner
+    tool: share_file
+    when:
+      - field: recipient_trust
+        op: eq
+        value: trusted_external
+    effect: ESCALATE
+    reason: Sharing files outside the company needs human approval.
+
+  - id: payment_over_limit
+    tool: transfer_money
+    when:
+      - field: arguments.amount
+        op: gt
+        value: 50000
+    effect: ESCALATE
+    reason: Payments over 50,000 need human approval.
+
+  - id: payment_over_hard_limit
+    tool: transfer_money
+    when:
+      - field: arguments.amount
+        op: gt
+        value: 500000
+    effect: REJECT
+    reason: Payments over 500,000 are not allowed.
+
+  - id: delete_needs_approval
+    tool: delete_record
+    when:
+      - field: tool
+        op: eq
+        value: delete_record
+    effect: ESCALATE
+    reason: Deleting records is irreversible and needs human approval.
+
+  - id: read_only_sql
+    tool: query_database
+    when:
+      - field: arguments.query
+        op: matches
+        value: '\b(drop|truncate|alter|delete|update|insert|grant|create)\b'
+    effect: REJECT
+    reason: Only read-only database queries are allowed.
+
+  - id: untrusted_instruction_high_impact
+    tool: [send_email, share_file, transfer_money, delete_record]
+    when:
+      - field: provenance
+        op: eq
+        value: tool_output
+    effect: ESCALATE
+    reason: This action was triggered by text found inside other content, not by the user, so a human must approve it.
