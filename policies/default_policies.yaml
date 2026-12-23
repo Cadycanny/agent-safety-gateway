@@ -89,7 +89,7 @@ rules:
     when:
       - field: arguments.query
         op: matches
-        value: '\b(drop|truncate|alter|delete|update|insert|grant|create)\b'
+        value: '\b(drop|truncate|alter|delete|update|insert|grant|revoke|create|merge|exec|execute|copy|into)\b'
     effect: REJECT
     reason: Only read-only database queries are allowed.
 

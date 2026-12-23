@@ -135,3 +135,29 @@ def test_ordinary_text_has_no_detections():
 
 def test_empty_text_is_fine():
     assert scan_text("") == []
+
+
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"password": "Sup3rSecret!"}',
+        "config: 'passwd' = 'Sup3rSecret!'",
+        "client_secret = abcdef123456",
+        "access_token: abcdef123456",
+        "open https://x.com/a?token=abcdef123456",
+        "auth eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+        "Authorization: Bearer abcDEF123456ghiJKL789",
+    ],
+)
+def test_more_secret_formats_are_detected(text):
+    assert any(d.category == "secret" for d in scan_text(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["The secretary: Meenakshi will call", '{"password": "********"}', "Order tokens are listed below"],
+)
+def test_lookalike_words_are_not_secrets(text):
+    assert not any(d.category == "secret" for d in scan_text(text))

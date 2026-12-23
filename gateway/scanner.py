@@ -27,6 +27,8 @@ KIND_LABEL = {
     "openai_style_key": "secret API key",
     "github_token": "GitHub token",
     "slack_token": "Slack token",
+    "jwt": "login token (JWT)",
+    "bearer_token": "bearer token",
     "private_key": "private key",
     "password": "password or secret value",
     "marker": "confidentiality marker",
@@ -41,6 +43,8 @@ CATEGORY = {
     "openai_style_key": "secret",
     "github_token": "secret",
     "slack_token": "secret",
+    "jwt": "secret",
+    "bearer_token": "secret",
     "private_key": "secret",
     "password": "secret",
     "marker": "marker",
@@ -170,11 +174,14 @@ KEY_PATTERNS = [
     ("openai_style_key", re.compile(r"\bsk-[A-Za-z0-9\-_]{20,}\b")),
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("slack_token", re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}\b")),
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
+    ("bearer_token", re.compile(r"\bBearer\s+[A-Za-z0-9._~+/\-]{16,}=*", re.IGNORECASE)),
 ]
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")
 PASSWORD_RES = [
-    re.compile(
-        r"\b(?:password|passwd|pwd|passcode|secret|api[_\- ]?key|token)\b\s*[=:]\s*(?![*xX#.\-]{4,}(?:\s|$))\S{6,}",
+        re.compile(
+        r"\b(?:\w*_)?(?:password|passwd|pwd|passcode|secret|token|api[_\- ]?key)(?:_\w*)?\b[\"']?\s*[=:]\s*"
+        r"(?![\"']?[*xX#.\-]{4,}[\"']?[}\]),;]*(?:\s|$))[\"']?\S{6,}",
         re.IGNORECASE,
     ),
     re.compile(r"\b(?:password|passwd|passcode)\s+is\s+(?=\S*[\d!@#$%^&*])\S{6,}", re.IGNORECASE),

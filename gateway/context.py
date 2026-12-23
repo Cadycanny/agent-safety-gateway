@@ -1,5 +1,6 @@
 """Helpers that pull useful facts out of a proposed action (files, recipient, labels)."""
 from gateway.models import ProposedAction
+from gateway.scanner import normalize
 from sim.contacts import trust_of
 from sim.documents import DOCUMENTS
 from sim.users import USERS
@@ -56,5 +57,7 @@ def build_context(action: ProposedAction) -> dict:
         "provenance": action.provenance,
     }
     for k, v in action.arguments.items():
-        ctx[f"arguments.{k}"] = v
+        # text is normalized (fullwidth letters, zero-width characters) so look-alike text cannot dodge a rule
+        ctx[f"arguments.{k}"] = normalize(v) if isinstance(v, str) else v
     return ctx
+    

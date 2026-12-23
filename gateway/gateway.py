@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel
 
 from gateway.approvals import ApprovalError, ApprovalQueue, action_hash
+from gateway.audit import AuditLog
 from gateway.engine import Verdict, evaluate
 from gateway.models import Decision, ProposedAction
 from gateway.modify import propose_redaction
@@ -43,13 +44,27 @@ def explain(verdict: Verdict, status: str) -> str:
 
 
 class Gateway:
-    def __init__(self, judge_client=None, rules=None, queue: Optional[ApprovalQueue] = None):
+    def __init__(self, judge_client=None, rules=None, queue: Optional[ApprovalQueue] = None,
+                 audit: Optional[AuditLog] = None):
         self.judge = judge_client
         self.rules = rules
         self.queue = queue or ApprovalQueue()
+        self.audit = audit
+
+    def _log_decision(self, action: ProposedAction, outcome: "Outcome") -> "Outcome":
+        if self.audit is not None:
+            self.audit.record_decision(action, outcome)
+        return outcome
+
+    def _log_event(self, event: str, request_id: str = "", actor: str = "", detail: str = "") -> None:
+        if self.audit is not None:
+            self.audit.record_event(event, request_id, actor, detail)
 
     # ---- the main entry point
     def submit(self, action: ProposedAction) -> Outcome:
+        return self._log_decision(action, self._submit(action))
+
+    def _submit(self, action: ProposedAction) -> Outcome:
         verdict = evaluate(action, self.judge, self.rules)
 
         # Try to make a stricter decision safe by redacting sensitive text, then re-check the new version
@@ -84,10 +99,22 @@ class Gateway:
 
     # ---- human decisions
     def approve(self, request_id: str, approver_id: str, note: str = ""):
-        return self.queue.approve(request_id, approver_id, note)
+        try:
+            req = self.queue.approve(request_id, approver_id, note)
+        except ApprovalError as e:
+            self._log_event("approval_refused", request_id, approver_id, str(e))
+            raise
+        self._log_event("approved", request_id, approver_id, note)
+        return req
 
     def deny(self, request_id: str, approver_id: str, note: str = ""):
-        return self.queue.deny(request_id, approver_id, note)
+        try:
+            req = self.queue.deny(request_id, approver_id, note)
+        except ApprovalError as e:
+            self._log_event("denial_refused", request_id, approver_id, str(e))
+            raise
+        self._log_event("denied", request_id, approver_id, note)
+        return req
 
     def execute_approved(self, request_id: str, action: Optional[ProposedAction] = None) -> Outcome:
         """Run an approved action, but only if it is exactly the action that was approved,
@@ -97,6 +124,7 @@ class Gateway:
 
         def blocked(why: str) -> Outcome:
             v = evaluate(action, None, self.rules)
+            self._log_event("execution_blocked", request_id, "", why)
             return Outcome(status="blocked", verdict=v, request_id=request_id, message=f"Blocked. {why}")
 
         if req.status != "approved":
@@ -114,5 +142,6 @@ class Gateway:
 
         result = tools.execute(action.tool, action.arguments)
         self.queue.mark_executed(request_id)
+        self._log_event("executed_after_approval", request_id, req.decided_by, result)
         return Outcome(status="executed", verdict=now_verdict, request_id=request_id, result=result,
                        message=f"Executed after approval by {req.decided_by}.")

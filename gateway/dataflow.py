@@ -16,8 +16,11 @@ def outbound_texts(action: ProposedAction) -> list[tuple[str, str]]:
     a = action.arguments
     texts = []
     if action.tool == "send_email":
-        texts.append(("email subject", a.get("subject") or ""))
-        texts.append(("email body", a.get("body") or ""))
+        subject, body = a.get("subject") or "", a.get("body") or ""
+        texts.append(("email subject", subject))
+        texts.append(("email body", body))
+        # a number split between the subject and the body is only visible when they are read together
+        texts.append(("email subject and body together", f"{subject}\n{body}"))
         for name in a.get("attachments") or []:
             doc = DOCUMENTS.get(name)
             if doc:
@@ -53,7 +56,7 @@ def check_dataflow(action: ProposedAction) -> list[Finding]:
 
     findings = []
     for category in ("secret", "pii", "marker"):
-        items = [d for d in detections if CATEGORY[d.kind] == category]
+        items = list({(d.kind, d.preview): d for d in detections if CATEGORY[d.kind] == category}.values())
         if not items:
             continue
         effect = _effect(category, dest)
