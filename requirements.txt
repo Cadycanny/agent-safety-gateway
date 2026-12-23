@@ -1,5 +1,4 @@
-pydantic
-pyyaml
 streamlit
 google-genai
-pytest
+pydantic
+pyyaml
