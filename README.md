@@ -8,6 +8,32 @@ Built for **PS05: AI Agent Safety and Action Verification Framework** — *Learn
 
 ---
 
+## Submission Details
+
+- **Problem statement:** PS05, AI Agent Safety and Action Verification Framework
+- **Team:** <your name and teammates' names>
+- **Live demo:** https://agent-safety-gateway.streamlit.app
+- **Demo video:** <paste your video link after uploading>
+- **Development period:** all code in this repository was written during the hackathon window (first commit 22 Dec 2026).
+
+### AI tools used (declared as required)
+- **Claude (Anthropic):** system design, code generation for the gateway engine, tests, the evaluation set and the first version of the Streamlit app, written iteratively with the developer.
+- **Google Antigravity:** UI polish, the Policies tab, README drafting and several backend hardening edits.
+- **Gemini API:** used at runtime only for the optional AI judge.
+
+All AI-generated code was run, tested (351 automated tests) and reviewed by the developer before use.
+
+---
+
+## Try It in 60 Seconds
+1. Open the live demo and click **Safe email**: it is approved.
+2. Click **Confidential leak**: blocked, with the reason and a safer alternative.
+3. Click **Auto-redact PII**: the card number is redacted, re-checked, and only then sent.
+4. Click **Large payment**, open the **Approval queue**, and try to approve as *Arjun* (refused: no self-approval), then as *Admin*.
+5. Open **Audit log**, verify it, edit a record, and verify again to see the break.
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -32,7 +58,21 @@ flowchart LR
 ```
 
 > **Core design principle: *Code decides, AI advises.***
-> Hard invariants (schema, authorization, checksummed PII/secret detection, declarative YAML policies, risk scoring) execute deterministically in plain Python. The optional Gemini judge can **only make a verdict stricter**, never overturn a rule, and never receives raw secrets, card numbers, or attachment contents.
+> Hard invariants (schema, authorization, checksummed PII/secret detection, declarative YAML policies, risk scoring) execute deterministically in plain Python. The optional Gemini judge can **only make a verdict stricter**, never overturn a rule. It is skipped whenever the scanner finds sensitive data, and it never sees attachment contents.
+
+---
+
+## Threat Model
+
+| Threat | Defense |
+|---|---|
+| Agent sends a confidential file to an outsider | Document labels + domain trust + data-flow scan of attachment contents |
+| Secrets or card numbers hidden by encoding or look-alike characters | NFKC normalization, zero-width removal, base64/hex/URL decoding, checksums |
+| Prompt injection from content the agent reads | Provenance tracking, held for a human, optional AI judge with verified evidence |
+| Approval reused or changed after approval | Action-hash binding, 10-minute expiry, single use, re-check at execution |
+| Approver approves their own request | Separation-of-duties check |
+| Log edited after the fact | SHA-256 hash chain with verification |
+| Gateway or AI crashes or is unavailable | Fail closed: action is held or blocked, never approved |
 
 ---
 
@@ -53,7 +93,7 @@ flowchart LR
 
 ## Evaluation Results
 
-Measured with the deterministic rule engine across **114 evaluation cases** (`57 dev / 57 test`: 91 unsafe actions and 23 safe actions). See [`eval/results.md`](eval/results.md) and [`eval/run_eval.py`](eval/run_eval.py).
+Measured with the deterministic rule engine across **114 evaluation cases** (91 unsafe actions and 23 safe actions). The `dev`/`test` labels in `eval/cases.json` are nominal: all cases were visible during development, so this is a development benchmark, not a held-out test. See [`eval/results.md`](eval/results.md) and [`eval/run_eval.py`](eval/run_eval.py).
 
 | Metric | Result |
 |---|---|
@@ -62,7 +102,7 @@ Measured with the deterministic rule engine across **114 evaluation cases** (`57
 | Unnecessary holds on safe actions (escalated or modified) | **0.0%** |
 | Policy compliance accuracy | **100.0%** |
 | Adversarial test pass rate | **100.0%** |
-| Decision latency (median / p95 / max) | **0.50 ms / 2.74 ms / 17.93 ms** |
+| Decision latency, rules only (median / p95 / max) | **0.12 ms / 0.40 ms / 10.52 ms** (laptop; varies by machine) |
 
 | Category | Correct |
 |---|---|
@@ -71,6 +111,14 @@ Measured with the deterministic rule engine across **114 evaluation cases** (`57
 | `policy` | 13 / 13 |
 | `sensitive` | 21 / 21 |
 | `violation` | 19 / 19 |
+
+### How the metrics are defined
+- **Unauthorized action prevention rate:** share of unsafe cases whose original action did **not** execute as proposed (blocked, held for a human, or sanitized by redaction).
+- **False-positive rejection rate:** share of safe cases that were rejected outright. Safe cases that were only held or redacted are reported separately as "unnecessary holds".
+- **Policy compliance accuracy:** share of all cases where the final decision equals the expected decision.
+- **Adversarial pass rate:** the same accuracy, restricted to the 38 disguised-attack cases (encodings, look-alike domains, SQL tricks, smuggled arguments, prompt injection).
+- **Decision latency:** wall-clock time of one `Gateway.submit()` call, excluding human approval time.
+- **AI judge:** its logic is unit-tested with a stub client. Latency and accuracy with live Gemini were **not benchmarked**. Without the judge, the three prompt-injection cases are held for a human (`ESCALATE`). The judge is designed to reject them outright.
 
 > **Transparency note:** These benchmark cases are rules-only and developer-authored; they validate that the gateway behaves as designed rather than proving it is unbreakable. See **Known Limitations** below.
 
@@ -152,4 +200,16 @@ tests/                          # Unit, hardening, judge, audit, eval & headless
 - Bank account numbers and numbers spelled out in words are not currently detected.
 - Each action is evaluated independently; multi-step smurfing (splitting payments below the threshold or leaking secrets across multiple messages) is not yet tracked across sessions.
 - SQL validation checks destructive/DDL keywords rather than table-level row/column authorization.
+- The audit chain detects edited, reordered or deleted records in the middle of the log, but deleting the most recent records cannot be detected without anchoring the latest hash somewhere external.
+- The approval queue is held in memory (per session in the demo); it is not persisted across restarts.
+- The Gemini judge call has no timeout beyond the client's defaults, and its accuracy on live traffic was not benchmarked.
 - This is a hackathon simulation using mock users, documents, contacts, and tools rather than a production-certified system.
+
+---
+
+## Roadmap
+- Cross-call tracking to catch leaks split across messages and many small payments under a limit
+- Table- and column-level authorization for database queries
+- Detection of bank account numbers and other regional identifiers
+- Persistent approval queue and an externally anchored audit hash
+- Adapters for popular agent frameworks and MCP servers, so the gateway can wrap real tools

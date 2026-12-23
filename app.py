@@ -983,8 +983,8 @@ with tab_log:
 
 with tab_results:
     st.write(
-        "Evaluated across 114 test cases (`57 dev / 57 test`): benign actions, permission violations, "
-        "sensitive-data leaks, policy conflicts, and obfuscated/adversarial attacks."
+        "Evaluated across 114 development benchmark cases (nominal `dev`/`test` labels — all visible during development): "
+        "benign actions, permission violations, sensitive-data leaks, policy conflicts, and obfuscated/adversarial attacks."
     )
     rc1, rc2 = st.columns([2, 1])
     with rc1:
