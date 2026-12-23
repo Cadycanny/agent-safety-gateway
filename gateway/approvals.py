@@ -40,6 +40,8 @@ class ApprovalRequest(BaseModel):
     decided_by: str = ""
     decided_at: Optional[float] = None
     note: str = ""
+    risk_level: str = ""
+    risk_score: Optional[int] = None
 
 
 class ApprovalQueue:
@@ -52,6 +54,7 @@ class ApprovalQueue:
         if verdict.decision != Decision.ESCALATE:
             raise ValueError("Only escalated actions can be sent for approval.")
         now = self.clock()
+        risk = getattr(verdict, "risk", None)
         req = ApprovalRequest(
             request_id=uuid.uuid4().hex[:8],
             action=action.model_copy(deep=True),
@@ -60,6 +63,8 @@ class ApprovalQueue:
             rule_ids=sorted({f.rule_id for f in verdict.findings}),
             created_at=now,
             expires_at=now + self.ttl,
+            risk_level=risk.level.value if risk else "",
+            risk_score=risk.score if risk else None,
         )
         self._items[req.request_id] = req
         return req
@@ -72,8 +77,12 @@ class ApprovalQueue:
             req.status = "expired"
         return req
 
+    def all_requests(self) -> list[ApprovalRequest]:
+        """Return every request in insertion order with expiry refreshed."""
+        return [self.get(i) for i in list(self._items)]
+
     def pending(self) -> list[ApprovalRequest]:
-        return [r for r in (self.get(i) for i in list(self._items)) if r.status == "pending"]
+        return [r for r in self.all_requests() if r.status == "pending"]
 
     def _decide(self, request_id: str, approver_id: str, status: str, note: str) -> ApprovalRequest:
         req = self.get(request_id)

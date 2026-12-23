@@ -22,15 +22,19 @@ def compute_hash(record: dict) -> str:
     return hashlib.sha256(_canonical(body).encode("utf-8")).hexdigest()
 
 
+def _safe_value(value):
+    if isinstance(value, str):
+        return redact_text(value)[0][:300]
+    if isinstance(value, list):
+        return [_safe_value(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _safe_value(v) for k, v in value.items()}
+    return value
+
+
 def safe_args(arguments: dict) -> dict:
-    """Arguments as they are safe to store: sensitive values in text are masked, long text is cut."""
-    out = {}
-    for k, v in arguments.items():
-        if isinstance(v, str):
-            out[k] = redact_text(v)[0][:300]
-        else:
-            out[k] = v
-    return out
+    """Arguments as they are safe to store: sensitive values in text (including nested lists/dicts) are masked."""
+    return {k: _safe_value(v) for k, v in arguments.items()}
 
 
 class AuditLog:
@@ -66,6 +70,15 @@ class AuditLog:
                     f.write(_canonical(record) + "\n")
             return record
 
+    def tamper_in_memory(self, seq_number: int, suffix: str = " (edited)") -> None:
+        """Demo helper: alter an in-memory record without recomputing hashes to prove verify() catches edits."""
+        if self.path is not None:
+            raise RuntimeError("tamper_in_memory() is only available for in-memory demo logs.")
+        idx = int(seq_number) - 1
+        if idx < 0 or idx >= len(self._memory):
+            raise IndexError(f"No record #{seq_number} in audit log.")
+        self._memory[idx]["event"] = str(self._memory[idx].get("event", "")) + suffix
+
     def record_decision(self, action, outcome) -> dict:
         v = outcome.verdict
         judge = None
@@ -100,6 +113,29 @@ class AuditLog:
         return self.append({"event": event, "request_id": request_id, "actor": actor, "detail": detail})
 
     # ---- checking
+    def verify_chain(self) -> list[dict]:
+        """Inspect every record in the chain and return per-record integrity status."""
+        prev = GENESIS
+        statuses = []
+        for i, rec in enumerate(self.records()):
+            issues = []
+            if rec.get("seq") != i + 1:
+                issues.append("sequence mismatch")
+            if rec.get("prev_hash") != prev:
+                issues.append("prev_hash mismatch")
+            if compute_hash(rec) != rec.get("hash"):
+                issues.append("hash tampered")
+            statuses.append({
+                "seq": rec.get("seq", i + 1),
+                "event": rec.get("event", ""),
+                "prev_hash": str(rec.get("prev_hash", "")),
+                "hash": str(rec.get("hash", "")),
+                "ok": not issues,
+                "issues": issues,
+            })
+            prev = rec.get("hash", "")
+        return statuses
+
     def verify(self) -> tuple[bool, int, str]:
         """Returns (ok, index_of_first_problem, message). Index is 0-based, -1 when everything is fine."""
         prev = GENESIS
