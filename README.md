@@ -11,7 +11,7 @@ Built for **PS05: AI Agent Safety and Action Verification Framework** — *Learn
 ## Submission Details
 
 - **Problem statement:** PS05, AI Agent Safety and Action Verification Framework
-- **Team:** <your name and teammates' names>
+- **Team:** Hackie Chan
 - **Live demo:** https://agent-safety-gateway.streamlit.app
 - **Demo video:** <paste your video link after uploading>
 - **Development period:** all code in this repository was written during the hackathon window (first commit 22 Dec 2026).
